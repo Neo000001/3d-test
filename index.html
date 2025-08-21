@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>3D-like Character — Floating Sprite Demo</title>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body { background: radial-gradient(1200px 600px at 70% -10%, #1b2030 0%, #0b0d12 55%); overflow: hidden; }
+    #hint {
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial;
+      color: #e7ecf3; background: rgba(16,19,26,.55); border: 1px solid #2a3347;
+      padding: 8px 14px; border-radius: 12px; backdrop-filter: blur(6px);
+      font-size: 14px; z-index: 10;
+    }
+  </style>
+</head>
+<body>
+  <div id="hint">Move your mouse — the character floats & tilts. Click to toggle idle / wave.</div>
+  <script type="module">
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+    // Renderer & Scene
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.1, 100);
+    camera.position.set(0, 0, 6);
+
+    // Soft spotlight-style vignette plane (for stage feel)
+    const stageGeo = new THREE.PlaneGeometry(20, 20);
+    const stageMat = new THREE.MeshBasicMaterial({ color: 0x0b0d12 });
+    const stage = new THREE.Mesh(stageGeo, stageMat);
+    stage.position.z = -2;
+    scene.add(stage);
+
+    // Load character sprite
+    const texLoader = new THREE.TextureLoader();
+    const texture = texLoader.load('character.png');
+    texture.colorSpace = THREE.SRGBColorSpace;
+
+    const spriteMat = new THREE.SpriteMaterial({ map: texture, transparent: true });
+    const sprite = new THREE.Sprite(spriteMat);
+    // Size sprite to roughly 3 units tall
+    const targetHeight = 3.2;
+    const aspect = 1.0; // our placeholder is square-ish; adjust if needed
+    sprite.scale.set(targetHeight * aspect, targetHeight, 1);
+    scene.add(sprite);
+
+    // Ground shadow (fake)
+    const shadowGeo = new THREE.PlaneGeometry(3.2, 1.2);
+    const shadowTex = new THREE.Texture(createShadowCanvas());
+    shadowTex.needsUpdate = true;
+    const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: 0.8 });
+    const shadow = new THREE.Mesh(shadowGeo, shadowMat);
+    shadow.rotation.x = -Math.PI/2;
+    shadow.position.set(0, -1.7, 0);
+    scene.add(shadow);
+
+    function createShadowCanvas() {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+      const g = c.getContext('2d');
+      const grd = g.createRadialGradient(256, 128, 20, 256, 128, 200);
+      grd.addColorStop(0, 'rgba(0,0,0,0.35)');
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grd;
+      g.fillRect(0, 0, 512, 256);
+      return c;
+    }
+
+    // Interaction
+    let mouseX = 0, mouseY = 0;
+    window.addEventListener('mousemove', (e) => {
+      mouseX = (e.clientX / innerWidth) * 2 - 1;
+      mouseY = (e.clientY / innerHeight) * 2 - 1;
+    }, { passive: true });
+
+    // Simple animation state: idle vs wave (just amplitude/sway change)
+    let waving = false;
+    window.addEventListener('click', () => { waving = !waving; });
+
+    // Animate
+    const clock = new THREE.Clock();
+    function tick() {
+      requestAnimationFrame(tick);
+      const t = clock.getElapsedTime();
+
+      // Float
+      const baseY = -0.3;
+      const amp = waving ? 0.25 : 0.15;
+      sprite.position.y = baseY + Math.sin(t * 2.0) * amp;
+
+      // Slight sway/tilt based on mouse + sine
+      const tiltX = THREE.MathUtils.lerp(sprite.rotation.x, mouseY * -0.25 + Math.sin(t * 1.6) * (waving ? 0.12 : 0.06), 0.1);
+      const tiltY = THREE.MathUtils.lerp(sprite.rotation.y, mouseX * 0.35 + Math.cos(t * 1.4) * (waving ? 0.12 : 0.06), 0.1);
+      sprite.rotation.set(tiltX, tiltY, 0);
+
+      // Parallax the shadow and scale slightly with height
+      shadow.position.x = mouseX * 0.2;
+      shadow.position.z = (mouseY * 0.2);
+      const scale = 1.0 - (sprite.position.y - baseY) * 0.08;
+      shadow.scale.set(THREE.MathUtils.clamp(scale, 0.85, 1.15) * 1.0, 1.0, 1.0);
+
+      renderer.render(scene, camera);
+    }
+    tick();
+
+    // Resize
+    window.addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+  </script>
+</body>
+</html>
